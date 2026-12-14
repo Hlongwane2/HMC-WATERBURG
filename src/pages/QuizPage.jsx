@@ -1,5 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+
+function shuffle(items) {
+  for (let index = items.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [items[index], items[swapIndex]] = [items[swapIndex], items[index]];
+  }
+  return items;
+}
+
+function randomizeAnswerPositions(quizQuestions) {
+  const answerPositions = shuffle(quizQuestions.map((_, index) => index % 4));
+
+  return quizQuestions.map((question, index) => {
+    const correctIndex = question.options.indexOf(question.answer);
+    const distractors = shuffle(
+      question.options.filter((_, optionIndex) => optionIndex !== correctIndex)
+    );
+    distractors.splice(answerPositions[index], 0, question.answer);
+
+    return { ...question, options: distractors };
+  });
+}
 
 const QuizPage = () => {
   const [questions, setQuestions] = useState([]);
@@ -24,52 +45,12 @@ const QuizPage = () => {
     setUserAnswers([]);
 
     try {
-      const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-      if (!apiKey) {
-        throw new Error('Please set VITE_GEMINI_API_KEY in your .env file');
+      const response = await fetch('/api/gemini-quiz', { method: 'POST' });
+      const parsedQuestions = await response.json();
+      if (!response.ok) {
+        throw new Error(parsedQuestions.error || 'Unable to generate the quiz.');
       }
-
-      const genAI = new GoogleGenerativeAI(apiKey);
-      const model = genAI.getGenerativeModel({ model: "gemini-flash-latest" });
-
-      const randomSeed = Math.floor(Math.random() * 999999);
-      const prompt = `Generate a 10-question multiple choice quiz based strictly on the following biblical church topics taught at HMCI Waterberg: The Holy Bible guidelines, End Times, Book of Revelation, Junior Youth teachings, Kingdom Kids, and Anagkazo by Dag Heward-Mills. 
-      CRITICAL INSTRUCTION: Ensure the questions are highly varied and completely different from standard basic questions. Focus on deep details, specific biblical parables, historical contexts, practical daily examples, and advanced nuances of the teachings. Do not simply ask definitions. Random execution seed: ${randomSeed}.
-      Output ONLY a valid JSON array of objects, with no markdown formatting or extra text. Each object should have:
-      - "question" (string)
-      - "options" (array of 4 strings)
-      - "answer" (string, must exactly match one of the options)
-      Example: [{"question": "What is Anagkazo?", "options": ["Compel", "Leave", "Pray", "Sing"], "answer": "Compel"}]`;
-      let result;
-      let attempt = 0;
-      const maxRetries = 3;
-      
-      while (attempt < maxRetries) {
-        try {
-          result = await model.generateContent(prompt);
-          break; // success, exit the retry loop
-        } catch (e) {
-          if (e.message.includes('503') && attempt < maxRetries - 1) {
-            attempt++;
-            // wait a bit before retrying (exponential backoff)
-            await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
-          } else {
-            throw e; // throw if it's not a 503 or we ran out of retries
-          }
-        }
-      }
-
-      const responseText = result.response.text();
-      
-      let parsedQuestions = [];
-      try {
-        const jsonStr = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
-        parsedQuestions = JSON.parse(jsonStr);
-      } catch (e) {
-        throw new Error('Failed to parse quiz format from AI response.');
-      }
-
-      setQuestions(parsedQuestions);
+      setQuestions(randomizeAnswerPositions(parsedQuestions));
     } catch (err) {
       if (err.message.includes('429') || err.message.includes('Quota')) {
         // Fallback unlimited local quiz pool when Google disables the free tier
@@ -118,7 +99,7 @@ const QuizPage = () => {
         
         // Shuffle and pick 10
         const shuffled = offlineQuestionsPool.sort(() => 0.5 - Math.random());
-        setQuestions(shuffled.slice(0, 10));
+        setQuestions(randomizeAnswerPositions(shuffled.slice(0, 10)));
       } else {
         setError(err.message || 'An error occurred while generating the quiz.');
       }

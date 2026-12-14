@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from './supabaseClient';
+import { isSupabaseConfigured, supabase } from './supabaseClient';
 import './index.css';
 
 import GuidelinePage from './pages/GuidelinePage';
@@ -10,18 +10,51 @@ import NewSectionPage from './pages/NewSectionPage';
 import QuizPage from './pages/QuizPage';
 import BiblePage from './pages/BiblePage';
 
+async function listBucketMedia(bucketName, folderPath = '') {
+  const { data, error } = await supabase.storage
+    .from(bucketName)
+    .list(folderPath, { limit: 1000, sortBy: { column: 'created_at', order: 'desc' } });
+
+  if (error) throw error;
+
+  const entries = data || [];
+  const files = entries
+    .filter(entry => entry.id)
+    .map(entry => ({
+      ...entry,
+      bucketName,
+      path: folderPath ? `${folderPath}/${entry.name}` : entry.name,
+    }));
+
+  for (const folder of entries.filter(entry => !entry.id)) {
+    const childPath = folderPath ? `${folderPath}/${folder.name}` : folder.name;
+    files.push(...await listBucketMedia(bucketName, childPath));
+  }
+
+  return files;
+}
+
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showSignup, setShowSignup] = useState(false);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [view, setView] = useState('dashboard'); // 'dashboard', 'settings', 'notes', 'guideline', 'endtimes', 'revelation', 'kingdomkids', 'quiz', 'bible', 'calendars'
-  const [showBooksSidebar, setShowBooksSidebar] = useState(true);
+  const [showBooksSidebar, setShowBooksSidebar] = useState(false);
   const [selectedBook, setSelectedBook] = useState('bible');
   const [showBookList, setShowBookList] = useState(true);
   const [showCalendarDetails, setShowCalendarDetails] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
+  const [mediaFiles, setMediaFiles] = useState([]);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [sectionContent, setSectionContent] = useState({
+    services: [],
+    events: [],
+    highlights: [],
+  });
+  const [sectionLoading, setSectionLoading] = useState(false);
+  const [selectedMedia, setSelectedMedia] = useState(null);
   const [showRecovery, setShowRecovery] = useState(false);
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
   
@@ -36,6 +69,7 @@ export default function App() {
   const [recoveryStep, setRecoveryStep] = useState('phone'); // 'phone' or 'verify'
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [statusType, setStatusType] = useState('success');
   const [branch, setBranch] = useState('');
 
   // Editable Profile state
@@ -45,12 +79,18 @@ export default function App() {
   const [editEmail, setEditEmail] = useState('');
 
   useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+
     const checkSession = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
+        setShowBooksSidebar(false);
         setUser(session.user);
         setIsAuthenticated(true);
-        fetchProfile(session.user.id);
+        await fetchProfile(session.user);
       }
       setLoading(false);
     };
@@ -59,9 +99,10 @@ export default function App() {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) {
+        setShowBooksSidebar(false);
         setUser(session.user);
         setIsAuthenticated(true);
-        fetchProfile(session.user.id);
+        window.setTimeout(() => fetchProfile(session.user), 0);
       } else {
         setUser(null);
         setProfile(null);
@@ -83,6 +124,137 @@ export default function App() {
   }, [view, profile]);
 
   useEffect(() => {
+    if (!isAuthenticated || !supabase || !['pictures', 'videos'].includes(view)) return undefined;
+
+    let active = true;
+    let requestPending = false;
+    let errorShown = false;
+    const bucketName = view === 'videos' ? 'church-videos' : 'church-images';
+    const loadMedia = async (showLoader = false) => {
+      if (requestPending) return;
+      requestPending = true;
+      if (showLoader) setMediaLoading(true);
+
+      try {
+        const files = await listBucketMedia(bucketName);
+        if (active) {
+          setMediaFiles(files);
+          errorShown = false;
+        }
+      } catch (error) {
+        console.error(`Error loading media from ${bucketName}:`, error);
+        if (active && !errorShown) {
+          showStatus(`Could not load media from ${bucketName}. Check the bucket permissions.`, 'error');
+          errorShown = true;
+        }
+      } finally {
+        requestPending = false;
+        if (active && showLoader) setMediaLoading(false);
+      }
+    };
+
+    loadMedia(true);
+    const refreshInterval = window.setInterval(() => loadMedia(), 5000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') loadMedia();
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(refreshInterval);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [isAuthenticated, view]);
+
+  useEffect(() => {
+    const tableByView = {
+      services: 'services_content',
+      events: 'events_content',
+      highlights: 'highlights_content',
+    };
+    const tableName = tableByView[view];
+    if (!isAuthenticated || !supabase || !tableName) return undefined;
+
+    let active = true;
+    let requestPending = false;
+    let refreshQueued = false;
+    let errorShown = false;
+    const loadSectionContent = async (showLoader = false) => {
+      if (requestPending) {
+        refreshQueued = true;
+        return;
+      }
+      requestPending = true;
+      if (showLoader) setSectionLoading(true);
+
+      try {
+        const { data, error } = await supabase
+          .from(tableName)
+          .select('*')
+          .order(view === 'events' ? 'event_date' : 'created_at', {
+            ascending: view === 'events',
+            nullsFirst: false,
+          });
+
+        if (error) throw error;
+        if (active) {
+          setSectionContent(current => ({ ...current, [view]: data || [] }));
+          errorShown = false;
+        }
+      } catch (loadError) {
+        console.error(`Error loading ${view} from ${tableName}:`, loadError);
+        if (active && !errorShown) {
+          showStatus(`Could not load ${view}. Check the ${tableName} table and its SELECT policy.`, 'error');
+          errorShown = true;
+        }
+      } finally {
+        requestPending = false;
+        if (active && showLoader) setSectionLoading(false);
+        if (active && refreshQueued) {
+          refreshQueued = false;
+          loadSectionContent();
+        }
+      }
+    };
+
+    loadSectionContent(true);
+    const channel = supabase
+      .channel(`${tableName}-live-updates`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: tableName },
+        () => loadSectionContent()
+      )
+      .subscribe(status => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error(`Realtime updates are unavailable for ${tableName}; periodic refresh remains active.`);
+        }
+      });
+    const refreshInterval = window.setInterval(() => loadSectionContent(), 5000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') loadSectionContent();
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+      window.clearInterval(refreshInterval);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [isAuthenticated, view]);
+
+  useEffect(() => {
+    if (!selectedMedia) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setSelectedMedia(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedMedia]);
+
+  useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('theme', theme);
   }, [theme]);
@@ -91,28 +263,69 @@ export default function App() {
     setTheme(prev => prev === 'dark' ? 'light' : 'dark');
   };
 
-  const fetchProfile = async (userId) => {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .single();
+  const fetchProfile = async (authUser) => {
+    if (!supabase || !authUser?.id) return;
 
-    if (error) {
-      console.error('Error fetching profile:', error);
-    } else {
-      setProfile(data);
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', authUser.id)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Error fetching profile:', error);
+        showStatus('Could not load your saved profile details.', 'error');
+        return;
+      }
+
+      if (data) {
+        setProfile(data);
+        return;
+      }
+
+      const metadata = authUser.user_metadata || {};
+      const profile = {
+        id: authUser.id,
+        username: metadata.username || authUser.email?.split('@')[0] || '',
+        email: authUser.email || metadata.display_email || '',
+        phone: metadata.phone || authUser.phone || '',
+        location: metadata.branch || metadata.location || '',
+      };
+      const { data: createdProfile, error: createError } = await supabase
+        .from('profiles')
+        .upsert(profile)
+        .select()
+        .single();
+
+      if (createError) {
+        console.error('Error creating profile from account details:', createError);
+        showStatus('Could not save your profile details. Please try again.', 'error');
+        return;
+      }
+
+      setProfile(createdProfile);
+    } catch (profileError) {
+      console.error('Error loading profile:', profileError);
+      showStatus('Could not load your saved profile details.', 'error');
     }
   };
 
-  const showStatus = (msg) => {
+  const showStatus = (msg, type = 'success') => {
+    setStatusType(type);
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg(''), 4000);
   };
 
+  const getMediaUrl = (file) => supabase.storage.from(file.bucketName).getPublicUrl(file.path).data.publicUrl;
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+    if (!supabase) {
+      setError('Account services are not configured. Add valid Supabase settings to your .env file.');
+      return;
+    }
     setAuthLoading(true);
 
     let loginEmail = email;
@@ -152,6 +365,10 @@ export default function App() {
   const handleSendRecoveryOTP = async (e) => {
     e.preventDefault();
     setError('');
+    if (!supabase) {
+      setError('Account services are not configured. Add valid Supabase settings to your .env file.');
+      return;
+    }
     setAuthLoading(true);
 
     const { error } = await supabase.auth.signInWithOtp({
@@ -171,6 +388,10 @@ export default function App() {
   const handleVerifyOTP = async (e) => {
     e.preventDefault();
     setError('');
+    if (!supabase) {
+      setError('Account services are not configured. Add valid Supabase settings to your .env file.');
+      return;
+    }
     setAuthLoading(true);
 
     const { data, error } = await supabase.auth.verifyOtp({
@@ -192,6 +413,10 @@ export default function App() {
   const handleSignup = async (e) => {
     e.preventDefault();
     setError('');
+    if (!supabase) {
+      setError('Account services are not configured. Add valid Supabase settings to your .env file.');
+      return;
+    }
     setAuthLoading(true);
 
     if (password !== confirmPassword) {
@@ -224,39 +449,29 @@ export default function App() {
     }
 
     if (data.user) {
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .upsert([
-          { 
-            id: data.user.id, 
-            username: username || email.split('@')[0],
-            email: email,
-            phone: phone,
-            location: branch,
-            status: 'Active',
-            security_level: 'Medium',
-            member_since: new Date().toISOString()
-          }
-        ]);
+      if (data.session) {
+        await fetchProfile(data.user);
+      }
 
-      if (profileError) console.error('Error creating profile:', profileError);
-      
-      alert('Account created! Please check your email for a confirmation link.');
+      alert(data.session
+        ? 'Account created! Your profile details have been saved.'
+        : 'Account created! Please confirm your email and sign in. Your signup details will be saved to Profile Settings when you first sign in.');
       setShowSignup(false);
       setAuthLoading(false);
     }
   };
 
   const handleLogout = async () => {
+    if (!supabase) return;
     await supabase.auth.signOut();
     setView('dashboard');
   };
 
   const handleSaveProfile = async () => {
-    if (!user) return;
+    if (!supabase || !user) return;
     setAuthLoading(true);
     
-    const { error: profileError } = await supabase
+    const { data: savedProfile, error: profileError } = await supabase
       .from('profiles')
       .upsert({ 
         id: user.id,
@@ -264,7 +479,18 @@ export default function App() {
         phone: editPhone,
         location: editBranch,
         email: editEmail
-      });
+      })
+      .select()
+      .single();
+
+    if (profileError) {
+      console.error('Profile update error:', profileError);
+      showStatus('Profile details could not be saved. Please try again.', 'error');
+      setAuthLoading(false);
+      return;
+    }
+
+    setProfile(savedProfile);
 
     const { error: authError } = await supabase.auth.updateUser({
       data: {
@@ -275,11 +501,10 @@ export default function App() {
       }
     });
 
-    if (profileError || authError) {
-      showStatus('Update failed. Please try again.');
-      console.error('Update Error:', profileError || authError);
+    if (authError) {
+      showStatus('Profile was saved, but account metadata could not be synchronized.', 'error');
+      console.error('Account metadata update error:', authError);
     } else {
-      await fetchProfile(user.id);
       showStatus('Profile updated permanently.');
     }
     setAuthLoading(false);
@@ -288,6 +513,10 @@ export default function App() {
   const handleChangePassword = async (e) => {
     e.preventDefault();
     setError('');
+    if (!supabase) {
+      setError('Account services are not configured. Add valid Supabase settings to your .env file.');
+      return;
+    }
     setAuthLoading(true);
 
     if (newPassword !== confirmPassword) {
@@ -332,6 +561,12 @@ export default function App() {
             </button>
           </div>
         </nav>
+
+        {statusMsg && (
+          <div className={`status-message ${statusType}`} role={statusType === 'error' ? 'alert' : 'status'}>
+            {statusMsg}
+          </div>
+        )}
 
         <div className="app-body">
           <aside className="sidebar">
@@ -383,15 +618,25 @@ export default function App() {
                 <div className="notes-view">
                   <div className="notes-header">
                     <h1>Highlights</h1>
-                    <p>Latest updates, events, and key moments.</p>
                   </div>
+                  <SupabaseContentList
+                    items={sectionContent.highlights}
+                    isLoading={sectionLoading}
+                    emptyMessage="No highlights have been added yet."
+                  />
                 </div>
               ) : view === 'videos' ? (
                 <div className="notes-view">
                   <div className="notes-header">
                     <h1>Videos</h1>
-                    <p>Video content will appear here.</p>
                   </div>
+                  <MediaGallery
+                    files={mediaFiles}
+                    isLoading={mediaLoading}
+                    isVideo
+                    onSelect={file => setSelectedMedia(file)}
+                    getMediaUrl={getMediaUrl}
+                  />
                 </div>
               ) : view === 'calendars' ? (
                 <div className="calendar-view">
@@ -495,22 +740,32 @@ export default function App() {
                 <div className="notes-view">
                   <div className="notes-header">
                     <h1>Pictures</h1>
-                    <p>Picture gallery content will appear here.</p>
                   </div>
+                  <MediaGallery
+                    files={mediaFiles}
+                    isLoading={mediaLoading}
+                    onSelect={file => setSelectedMedia(file)}
+                    getMediaUrl={getMediaUrl}
+                  />
                 </div>
               ) : view === 'events' ? (
                 <div className="notes-view">
                   <div className="notes-header">
                     <h1>Events</h1>
-                    <p>Upcoming events and church gatherings.</p>
                   </div>
+                  <SupabaseContentList
+                    items={sectionContent.events}
+                    isLoading={sectionLoading}
+                    emptyMessage="No events have been added yet."
+                    showEventDate
+                  />
                 </div>
               ) : view === 'services' ? (
                 <div className="notes-view">
                   <div className="notes-header">
                     <h1>Services</h1>
-                    <p>Service schedules and church programs.</p>
                   </div>
+                  <ServicePoster />
                 </div>
               ) : view === 'guideline' ? (
                 <GuidelinePage />
@@ -1072,38 +1327,44 @@ export default function App() {
               )}
             </div>
           </main>
-          {!showBooksSidebar && (
-            <div className="sidebar-arrow" onClick={() => setShowBooksSidebar(true)} title="Open Books Sidebar">
-              →
-            </div>
-          )}
-          <aside className={`sidebar right-sidebar ${showBooksSidebar ? 'open' : 'closed'}`}>
+          <button
+            type="button"
+            className={`sidebar-arrow ${showBooksSidebar ? 'is-open' : ''}`}
+            onClick={() => setShowBooksSidebar(prev => !prev)}
+            aria-label={showBooksSidebar ? 'Close books sidebar' : 'Open books sidebar'}
+            aria-expanded={showBooksSidebar}
+            aria-controls="books-sidebar"
+            title={showBooksSidebar ? 'Close Books Sidebar' : 'Open Books Sidebar'}
+          >
+            {showBooksSidebar ? '›' : '‹'}
+          </button>
+          <aside id="books-sidebar" className={`sidebar right-sidebar ${showBooksSidebar ? 'open' : 'closed'}`}>
             <div className="sidebar-header">
               <div className="sidebar-title" onClick={() => setShowBookList(prev => !prev)} style={{ cursor: 'pointer' }}>BOOKS</div>
             </div>
             {showBookList && (
               <nav className="sidebar-nav books-nav">
-                <div className={`sidebar-item ${selectedBook === 'bible' ? 'active' : ''}`} onClick={() => { setSelectedBook('bible'); setView('bible'); setShowBooksSidebar(false); }}>
+                <div className={`sidebar-item ${selectedBook === 'bible' ? 'active' : ''}`} onClick={() => { setSelectedBook('bible'); setView('bible'); }}>
                   <span className="sidebar-icon">📖</span>
                   <span className="sidebar-label">Holy Bible</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'guideline' ? 'active' : ''}`} onClick={() => { setSelectedBook('guideline'); setView('guideline'); setShowBooksSidebar(false); }}>
+                <div className={`sidebar-item ${selectedBook === 'guideline' ? 'active' : ''}`} onClick={() => { setSelectedBook('guideline'); setView('guideline'); }}>
                   <span className="sidebar-icon">📖</span>
                   <span className="sidebar-label">The Guideline</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'endtimes' ? 'active' : ''}`} onClick={() => { setSelectedBook('endtimes'); setView('endtimes'); setShowBooksSidebar(false); }}>
+                <div className={`sidebar-item ${selectedBook === 'endtimes' ? 'active' : ''}`} onClick={() => { setSelectedBook('endtimes'); setView('endtimes'); }}>
                   <span className="sidebar-icon">⏳</span>
                   <span className="sidebar-label">End Times</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'revelation' ? 'active' : ''}`} onClick={() => { setSelectedBook('revelation'); setView('revelation'); setShowBooksSidebar(false); }}>
+                <div className={`sidebar-item ${selectedBook === 'revelation' ? 'active' : ''}`} onClick={() => { setSelectedBook('revelation'); setView('revelation'); }}>
                   <span className="sidebar-icon">📜</span>
                   <span className="sidebar-label">Revelation</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'notes' ? 'active' : ''}`} onClick={() => { setSelectedBook('notes'); setView('notes'); setShowBooksSidebar(false); }}>
+                <div className={`sidebar-item ${selectedBook === 'notes' ? 'active' : ''}`} onClick={() => { setSelectedBook('notes'); setView('notes'); }}>
                   <span className="sidebar-icon">📝</span>
                   <span className="sidebar-label">Junior Youth</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'kingdomkids' ? 'active' : ''}`} onClick={() => { setSelectedBook('kingdomkids'); setView('kingdomkids'); setShowBooksSidebar(false); }}>
+                <div className={`sidebar-item ${selectedBook === 'kingdomkids' ? 'active' : ''}`} onClick={() => { setSelectedBook('kingdomkids'); setView('kingdomkids'); }}>
                   <span className="sidebar-icon">👑</span>
                   <span className="sidebar-label">Kingdom Kids</span>
                 </div>
@@ -1148,6 +1409,33 @@ export default function App() {
             </div>
           </aside>
         </div>
+
+        {selectedMedia && (
+          <div className="media-lightbox" onClick={() => setSelectedMedia(null)}>
+            <div
+              className="media-lightbox-content"
+              role="dialog"
+              aria-modal="true"
+              aria-label={selectedMedia.name}
+              onClick={event => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="media-lightbox-close"
+                aria-label="Close media viewer"
+                onClick={() => setSelectedMedia(null)}
+              >
+                ×
+              </button>
+              {selectedMedia.bucketName === 'church-videos' ? (
+                <video src={getMediaUrl(selectedMedia)} controls autoPlay playsInline />
+              ) : (
+                <img src={getMediaUrl(selectedMedia)} alt={selectedMedia.name} />
+              )}
+              <p>{selectedMedia.name.replace(/^\d+-[a-f0-9-]+-/i, '')}</p>
+            </div>
+          </div>
+        )}
 
         {view === 'settings' && (
           <div className="settings-overlay">
@@ -1227,6 +1515,11 @@ export default function App() {
           <img src="/logo.png" alt="HMCI WATERBERG Logo" className="login-logo-img" />
           <h1>Welcome to HMCI WATERBERG</h1>
           <p>Your trusted platform for amazing experiences. Sign in to access all features and manage your account.</p>
+          {!isSupabaseConfigured && (
+            <div className="configuration-notice" role="alert">
+              Sign-in is unavailable until valid Supabase settings are added to your <code>.env</code> file.
+            </div>
+          )}
           <ul className="info-list">
             <li>✓ Secure Supabase Auth</li>
             <li>✓ Real-time Profile Sync</li>
@@ -1242,7 +1535,7 @@ export default function App() {
               <p style={{ fontSize: '14px', marginBottom: '15px', color: 'var(--text-secondary)' }}>Enter your phone number to receive a secure login OTP.</p>
               {error && <div className="error-alert">{error}</div>}
               <input type="tel" placeholder="Phone Number (e.g. +27...)" value={phone} onChange={(e) => setPhone(e.target.value)} required />
-              <button type="submit" disabled={authLoading}>
+              <button type="submit" disabled={authLoading || !supabase}>
                 {authLoading ? 'Sending...' : 'Send OTP'}
               </button>
             </form>
@@ -1251,7 +1544,7 @@ export default function App() {
               <p style={{ fontSize: '14px', marginBottom: '15px', color: 'var(--text-secondary)' }}>Enter the code sent to your phone.</p>
               {error && <div className="error-alert">{error}</div>}
               <input type="text" placeholder="OTP Code" value={otpCode} onChange={(e) => setOtpCode(e.target.value)} required />
-              <button type="submit" disabled={authLoading}>
+              <button type="submit" disabled={authLoading || !supabase}>
                 {authLoading ? 'Verifying...' : 'Verify & Login'}
               </button>
             </form>
@@ -1271,7 +1564,7 @@ export default function App() {
               onChange={(e) => setPassword(e.target.value)} 
               required 
             />
-            <button type="submit" disabled={authLoading}>
+            <button type="submit" disabled={authLoading || !supabase}>
               {authLoading ? 'Logging in...' : 'Log In'}
             </button>
           </form>
@@ -1301,7 +1594,7 @@ export default function App() {
               onChange={(e) => setConfirmPassword(e.target.value)} 
               required 
             />
-            <button type="submit" disabled={authLoading}>
+            <button type="submit" disabled={authLoading || !supabase}>
               {authLoading ? 'Creating Account...' : 'Sign Up'}
             </button>
           </form>
@@ -1310,6 +1603,94 @@ export default function App() {
       )}
     </div>
   );
+}
+
+function ServicePoster() {
+  return (
+    <figure className="service-poster-figure">
+      <img
+        className="service-poster-artwork"
+        src="/sunday-service.jpg"
+        alt="Healing Ministry Church International Waterberg District Sunday service poster, featuring church leaders and ministry members. Children’s Ministry and Intercession begins at 09h00, and Main Service begins at 10h00."
+      />
+    </figure>
+  );
+}
+
+function MediaGallery({ files, isLoading, isVideo = false, onSelect, getMediaUrl }) {
+  const bucketName = isVideo ? 'church-videos' : 'church-images';
+
+  return (
+    <div className="media-gallery" aria-live="polite">
+      {isLoading ? (
+        <p className="media-gallery-message">Loading media…</p>
+      ) : files.length === 0 ? (
+        <p className="media-gallery-message">
+          No {isVideo ? 'videos' : 'pictures'} are visible in {bucketName}. If files are already uploaded, check the bucket's SELECT policy.
+        </p>
+      ) : files.map(file => (
+        <button
+          type="button"
+          className="media-gallery-item"
+          key={file.id}
+          onClick={() => onSelect(file)}
+          aria-label={`Open ${file.name}`}
+        >
+          {isVideo ? (
+            <>
+              <video src={getMediaUrl(file)} preload="metadata" muted />
+              <span className="media-play-icon" aria-hidden="true">▶</span>
+            </>
+          ) : (
+            <img src={getMediaUrl(file)} alt={file.name} loading="lazy" />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SupabaseContentList({ items, isLoading, emptyMessage, showEventDate = false }) {
+  if (isLoading) {
+    return <p className="media-gallery-message">Loading content…</p>;
+  }
+
+  if (items.length === 0) {
+    return <p className="media-gallery-message">{emptyMessage}</p>;
+  }
+
+  return (
+    <div className="supabase-content-list" aria-live="polite">
+      {items.map(item => (
+        <article className="supabase-content-card" key={item.id}>
+          {item.image_url && (
+            <img
+              className="supabase-content-image"
+              src={item.image_url}
+              alt={item.title}
+              loading="lazy"
+            />
+          )}
+          <div className="supabase-content-details">
+            <h2>{item.title}</h2>
+            {showEventDate && item.event_date && (
+              <time className="supabase-content-date" dateTime={item.event_date}>
+                {formatEventDate(item.event_date)}
+              </time>
+            )}
+            {item.description && <p>{item.description}</p>}
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function formatEventDate(value) {
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 
