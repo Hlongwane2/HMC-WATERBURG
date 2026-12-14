@@ -6,6 +6,18 @@ Create an API key in [Google AI Studio](https://aistudio.google.com/app/apikey) 
 Keep this key server-side: do not prefix it with `VITE_` or commit `.env`.
 Restart `npm run dev` after adding the key.
 
+## Cloudflare Pages deployment
+
+Create a Cloudflare Pages project connected to this GitHub repository. Use `hmc-waterberg` as the project name, `npm run build` as the build command, and `dist` as the build output directory. The free site address will be `https://hmc-waterberg.pages.dev` if that project name is available.
+
+Add these environment variables in the Cloudflare Pages project settings for production and preview builds:
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+- `GEMINI_API_KEY` (keep this as a secret; do not use the `VITE_` prefix)
+
+The Gemini quiz endpoint is implemented as a Cloudflare Pages Function. Do not commit `.env` or paste secret keys into GitHub.
+
 ## Supabase media gallery
 
 The authenticated Pictures page reads from the public `church-images` Storage bucket, and the Videos page reads from the public `church-videos` bucket. Upload media through the Supabase Dashboard; the website is read-only and refreshes the open gallery every five seconds. Run the media bucket and policy section in `setup.sql` in the Supabase SQL Editor to configure listing access and remove the app's former authenticated upload policies. Because both buckets are public, anyone with a media URL can view its file.
