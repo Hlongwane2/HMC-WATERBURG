@@ -17,6 +17,7 @@ Add these environment variables in the Cloudflare Pages project settings for pro
 - `GEMINI_API_KEY` (keep this as a secret; do not use the `VITE_` prefix)
 
 The Gemini quiz endpoint is implemented as a Cloudflare Pages Function. Do not commit `.env` or paste secret keys into GitHub.
+If `GEMINI_API_KEY` is not configured in Cloudflare, the quiz uses its offline question pool.
 
 ## Supabase media gallery
 

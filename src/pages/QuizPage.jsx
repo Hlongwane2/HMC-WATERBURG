@@ -52,7 +52,7 @@ const QuizPage = () => {
       }
       setQuestions(randomizeAnswerPositions(parsedQuestions));
     } catch (err) {
-      if (err.message.includes('429') || err.message.includes('Quota')) {
+      if (err.message.includes('429') || err.message.includes('Quota') || err.message.includes('not configured')) {
         // Fallback unlimited local quiz pool when Google disables the free tier
         const offlineQuestionsPool = [
           { question: "What is the primary meaning of the word 'Anagkazo'?", options: ["To leave", "To compel", "To sleep", "To walk"], answer: "To compel" },
