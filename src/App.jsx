@@ -1517,7 +1517,7 @@ export default function App() {
           <p>Your trusted platform for amazing experiences. Sign in to access all features and manage your account.</p>
           {!isSupabaseConfigured && (
             <div className="configuration-notice" role="alert">
-              Sign-in is unavailable until valid Supabase settings are added to your <code>.env</code> file.
+              Sign-in is unavailable because Supabase settings are missing or invalid for this deployment.
             </div>
           )}
           <ul className="info-list">

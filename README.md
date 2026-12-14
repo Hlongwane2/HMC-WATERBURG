@@ -10,13 +10,13 @@ Restart `npm run dev` after adding the key.
 
 Create a Cloudflare Pages project connected to this GitHub repository. Use `hmc-waterberg` as the project name, `npm run build` as the build command, and `dist` as the build output directory. The free site address will be `https://hmc-waterberg.pages.dev` if that project name is available.
 
-Add these environment variables in the Cloudflare Pages project settings for production and preview builds:
+Add these environment variables in the Cloudflare Pages project settings for production and preview:
 
 - `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
+- `VITE_SUPABASE_ANON_KEY` (use the public anon key, never the service-role key)
 - `GEMINI_API_KEY` (keep this as a secret; do not use the `VITE_` prefix)
 
-The Gemini quiz endpoint is implemented as a Cloudflare Pages Function. Do not commit `.env` or paste secret keys into GitHub.
+The Supabase settings are loaded by a Cloudflare Pages Function at runtime so they do not depend on Vite build-time variables. The Gemini quiz endpoint is also implemented as a Pages Function. Do not commit `.env` or paste secret keys into GitHub.
 If `GEMINI_API_KEY` is not configured in Cloudflare, the quiz uses its offline question pool.
 
 ## Supabase media gallery
