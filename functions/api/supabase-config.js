@@ -27,8 +27,16 @@ export async function onRequestGet({ env }) {
   const url = typeof env.VITE_SUPABASE_URL === 'string' ? env.VITE_SUPABASE_URL.trim() : ''
   const anonKey = typeof env.VITE_SUPABASE_ANON_KEY === 'string' ? env.VITE_SUPABASE_ANON_KEY.trim() : ''
 
-  if (!url || !anonKey || !isPublicSupabaseKey(anonKey)) {
-    return jsonResponse({ error: 'Supabase is not configured for this deployment.' }, 503)
+  if (!url || !anonKey) {
+    return jsonResponse({
+      error: 'Supabase variables are missing from the Pages Function environment.',
+      missingUrl: !url,
+      missingAnonKey: !anonKey,
+    }, 503)
+  }
+
+  if (!isPublicSupabaseKey(anonKey)) {
+    return jsonResponse({ error: 'The configured key is not a public Supabase anon/publishable key.' }, 503)
   }
 
   try {
