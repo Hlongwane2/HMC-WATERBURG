@@ -883,23 +883,136 @@ input:checked + .slider:before {
 }
 @media (max-width: 900px) {
     .login-container {
+        height: auto;
+        min-height: 100vh;
+        min-height: 100svh;
         flex-direction: column;
-        gap: 40px;
-        padding: 20px;
+        gap: 32px;
+        padding: 40px 20px;
     }
     
     .login-info-section {
+        width: 100%;
         max-width: 100%;
         align-items: center;
         text-align: center;
     }
-    
-    .login-info h1 {
-        font-size: 32px;
+
+    .login-info {
+        width: 100%;
+        max-width: 440px;
+    }
+
+    .login-logo-img {
+        height: 52px;
+        margin-bottom: 18px;
     }
     
-    .info-list li {
-        justify-content: center;
+    .login-info h1 {
+        font-size: clamp(26px, 4vw, 32px);
+        line-height: 1.2;
+        margin-bottom: 14px;
+    }
+
+    .login-info p {
+        margin-bottom: 0;
+    }
+
+    .login-box {
+        width: 100%;
+        max-width: 440px;
+        padding: 36px 30px;
+    }
+}
+
+@media (max-width: 600px) {
+    .login-container {
+        gap: 22px;
+        padding: 28px 16px;
+    }
+
+    .login-logo-img {
+        height: 44px;
+        margin-bottom: 14px;
+    }
+
+    .login-info h1 {
+        font-size: clamp(22px, 7vw, 28px);
+        margin-bottom: 10px;
+    }
+
+    .login-info p {
+        font-size: 14px;
+        line-height: 1.5;
+    }
+
+    .login-box {
+        padding: 26px 20px;
+        border-radius: 14px;
+    }
+
+    .login-box h2 {
+        font-size: 24px;
+        margin-bottom: 20px;
+    }
+
+    .login-box input {
+        margin: 8px 0;
+    }
+
+    .login-box button {
+        min-height: 48px;
+        margin-top: 20px;
+    }
+    
+    .login-footer {
+        margin-top: 18px;
+    }
+}
+
+@media (max-width: 600px) and (max-height: 700px) {
+    .login-container {
+        gap: 14px;
+        padding: 16px 14px;
+    }
+
+    .login-logo-img {
+        height: 36px;
+        margin-bottom: 8px;
+    }
+
+    .login-info h1 {
+        font-size: 20px;
+        margin-bottom: 6px;
+    }
+
+    .login-info p {
+        font-size: 13px;
+        line-height: 1.35;
+    }
+
+    .login-box {
+        padding: 18px 16px;
+    }
+
+    .login-box h2 {
+        font-size: 22px;
+        margin-bottom: 12px;
+    }
+
+    .login-box input {
+        padding: 12px;
+        margin: 5px 0;
+    }
+
+    .login-box button {
+        min-height: 44px;
+        margin-top: 12px;
+        padding: 10px;
+    }
+
+    .login-footer {
+        margin-top: 12px;
     }
 }
 
