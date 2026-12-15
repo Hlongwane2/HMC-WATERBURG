@@ -25,6 +25,6 @@ The authenticated Pictures page reads from the public `church-images` Storage bu
 
 ## Supabase-managed site content
 
-The Services, Events, and Highlights pages read from `services_content`, `events_content`, and `highlights_content`. Add or edit rows in Supabase; open pages subscribe to Supabase Realtime and refresh every five seconds as a fallback. Run the content table, SELECT policy, image URL trigger, and Realtime publication sections in `setup.sql` to configure the tables and live updates.
+The Services page reads from `services_content`. Add or edit rows in Supabase; the open page subscribes to Supabase Realtime and refreshes every five seconds as a fallback. Run the content table, SELECT policy, image URL trigger, and Realtime publication sections in `setup.sql` to configure the table and live updates.
 
-To automatically attach a Storage image to the newest content row in a section, upload it to `church-images` inside the matching folder: `services/`, `events/`, or `highlights/`. The database trigger writes the image's public URL into that section's newest row. Add the content row before uploading its image.
+To automatically attach a Storage image to the newest service row, upload it to `church-images/services/`. The database trigger writes the image's public URL into the newest row. Add the service row before uploading its image.

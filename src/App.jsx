@@ -48,12 +48,6 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [mediaFiles, setMediaFiles] = useState([]);
   const [mediaLoading, setMediaLoading] = useState(false);
-  const [sectionContent, setSectionContent] = useState({
-    services: [],
-    events: [],
-    highlights: [],
-  });
-  const [sectionLoading, setSectionLoading] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState(null);
   const [showRecovery, setShowRecovery] = useState(false);
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
@@ -162,84 +156,6 @@ export default function App() {
 
     return () => {
       active = false;
-      window.clearInterval(refreshInterval);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
-    };
-  }, [isAuthenticated, view]);
-
-  useEffect(() => {
-    const tableByView = {
-      services: 'services_content',
-      events: 'events_content',
-      highlights: 'highlights_content',
-    };
-    const tableName = tableByView[view];
-    if (!isAuthenticated || !supabase || !tableName) return undefined;
-
-    let active = true;
-    let requestPending = false;
-    let refreshQueued = false;
-    let errorShown = false;
-    const loadSectionContent = async (showLoader = false) => {
-      if (requestPending) {
-        refreshQueued = true;
-        return;
-      }
-      requestPending = true;
-      if (showLoader) setSectionLoading(true);
-
-      try {
-        const { data, error } = await supabase
-          .from(tableName)
-          .select('*')
-          .order(view === 'events' ? 'event_date' : 'created_at', {
-            ascending: view === 'events',
-            nullsFirst: false,
-          });
-
-        if (error) throw error;
-        if (active) {
-          setSectionContent(current => ({ ...current, [view]: data || [] }));
-          errorShown = false;
-        }
-      } catch (loadError) {
-        console.error(`Error loading ${view} from ${tableName}:`, loadError);
-        if (active && !errorShown) {
-          showStatus(`Could not load ${view}. Check the ${tableName} table and its SELECT policy.`, 'error');
-          errorShown = true;
-        }
-      } finally {
-        requestPending = false;
-        if (active && showLoader) setSectionLoading(false);
-        if (active && refreshQueued) {
-          refreshQueued = false;
-          loadSectionContent();
-        }
-      }
-    };
-
-    loadSectionContent(true);
-    const channel = supabase
-      .channel(`${tableName}-live-updates`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: tableName },
-        () => loadSectionContent()
-      )
-      .subscribe(status => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          console.error(`Realtime updates are unavailable for ${tableName}; periodic refresh remains active.`);
-        }
-      });
-    const refreshInterval = window.setInterval(() => loadSectionContent(), 5000);
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') loadSectionContent();
-    };
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-
-    return () => {
-      active = false;
-      supabase.removeChannel(channel);
       window.clearInterval(refreshInterval);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
@@ -582,17 +498,9 @@ export default function App() {
                 <span className="sidebar-icon">⛪</span>
                 <span className="sidebar-label">Services</span>
               </div>
-              <div className={`sidebar-item ${view === 'events' ? 'active' : ''}`} onClick={() => setView('events')}>
-                <span className="sidebar-icon">📅</span>
-                <span className="sidebar-label">Events</span>
-              </div>
               <div className={`sidebar-item ${view === 'pictures' ? 'active' : ''}`} onClick={() => setView('pictures')}>
                 <span className="sidebar-icon">🖼️</span>
                 <span className="sidebar-label">Pictures</span>
-              </div>
-              <div className={`sidebar-item ${view === 'highlights' ? 'active' : ''}`} onClick={() => setView('highlights')}>
-                <span className="sidebar-icon">✨</span>
-                <span className="sidebar-label">Highlights</span>
               </div>
               <div className={`sidebar-item ${view === 'videos' ? 'active' : ''}`} onClick={() => setView('videos')}>
                 <span className="sidebar-icon">🎥</span>
@@ -614,17 +522,6 @@ export default function App() {
                 <BiblePage />
               ) : view === 'quiz' ? (
                 <QuizPage />
-              ) : view === 'highlights' ? (
-                <div className="notes-view">
-                  <div className="notes-header">
-                    <h1>Highlights</h1>
-                  </div>
-                  <SupabaseContentList
-                    items={sectionContent.highlights}
-                    isLoading={sectionLoading}
-                    emptyMessage="No highlights have been added yet."
-                  />
-                </div>
               ) : view === 'videos' ? (
                 <div className="notes-view">
                   <div className="notes-header">
@@ -746,18 +643,6 @@ export default function App() {
                     isLoading={mediaLoading}
                     onSelect={file => setSelectedMedia(file)}
                     getMediaUrl={getMediaUrl}
-                  />
-                </div>
-              ) : view === 'events' ? (
-                <div className="notes-view">
-                  <div className="notes-header">
-                    <h1>Events</h1>
-                  </div>
-                  <SupabaseContentList
-                    items={sectionContent.events}
-                    isLoading={sectionLoading}
-                    emptyMessage="No events have been added yet."
-                    showEventDate
                   />
                 </div>
               ) : view === 'services' ? (
@@ -1520,11 +1405,6 @@ export default function App() {
               Sign-in is unavailable because Supabase settings are missing or invalid for this deployment.
             </div>
           )}
-          <ul className="info-list">
-            <li>✓ Secure Supabase Auth</li>
-            <li>✓ Real-time Profile Sync</li>
-            <li>✓ Premium Network Access</li>
-          </ul>
         </div>
       </div>
       {showRecovery ? (
@@ -1648,49 +1528,6 @@ function MediaGallery({ files, isLoading, isVideo = false, onSelect, getMediaUrl
       ))}
     </div>
   );
-}
-
-function SupabaseContentList({ items, isLoading, emptyMessage, showEventDate = false }) {
-  if (isLoading) {
-    return <p className="media-gallery-message">Loading content…</p>;
-  }
-
-  if (items.length === 0) {
-    return <p className="media-gallery-message">{emptyMessage}</p>;
-  }
-
-  return (
-    <div className="supabase-content-list" aria-live="polite">
-      {items.map(item => (
-        <article className="supabase-content-card" key={item.id}>
-          {item.image_url && (
-            <img
-              className="supabase-content-image"
-              src={item.image_url}
-              alt={item.title}
-              loading="lazy"
-            />
-          )}
-          <div className="supabase-content-details">
-            <h2>{item.title}</h2>
-            {showEventDate && item.event_date && (
-              <time className="supabase-content-date" dateTime={item.event_date}>
-                {formatEventDate(item.event_date)}
-              </time>
-            )}
-            {item.description && <p>{item.description}</p>}
-          </div>
-        </article>
-      ))}
-    </div>
-  );
-}
-
-function formatEventDate(value) {
-  const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 
