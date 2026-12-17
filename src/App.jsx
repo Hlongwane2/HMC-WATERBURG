@@ -40,6 +40,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [view, setView] = useState('dashboard'); // 'dashboard', 'settings', 'notes', 'guideline', 'endtimes', 'revelation', 'kingdomkids', 'quiz', 'bible', 'calendars'
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showBooksSidebar, setShowBooksSidebar] = useState(false);
   const [selectedBook, setSelectedBook] = useState('bible');
   const [showBookList, setShowBookList] = useState(true);
@@ -472,8 +473,26 @@ export default function App() {
             </div>
           </div>
           <div className="navbar-right">
-            <button className="menu-btn" onClick={() => setView(view === 'settings' ? 'dashboard' : 'settings')}>
-              {view === 'settings' ? '✕' : '☰'}
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setMobileMenuOpen(prev => !prev)}
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="primary-navigation"
+            >
+              {mobileMenuOpen ? '✕' : '☰'}
+            </button>
+            <button
+              type="button"
+              className="menu-btn"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setView(view === 'settings' ? 'dashboard' : 'settings');
+              }}
+              aria-label={view === 'settings' ? 'Close settings' : 'Open settings'}
+            >
+              {view === 'settings' ? '✕' : '⚙'}
             </button>
           </div>
         </nav>
@@ -485,32 +504,32 @@ export default function App() {
         )}
 
         <div className="app-body">
-          <aside className="sidebar">
+          <aside id="primary-navigation" className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
             <div className="sidebar-header">
               <span className="sidebar-title">Menu</span>
             </div>
             <nav className="sidebar-nav">
-              <div className={`sidebar-item ${view === 'dashboard' ? 'active' : ''}`} onClick={() => setView('dashboard')}>
+              <div className={`sidebar-item ${view === 'dashboard' ? 'active' : ''}`} onClick={() => { setView('dashboard'); setMobileMenuOpen(false); }}>
                 <span className="sidebar-icon">🏠</span>
                 <span className="sidebar-label">Dashboard</span>
               </div>
-              <div className={`sidebar-item ${view === 'services' ? 'active' : ''}`} onClick={() => setView('services')}>
+              <div className={`sidebar-item ${view === 'services' ? 'active' : ''}`} onClick={() => { setView('services'); setMobileMenuOpen(false); }}>
                 <span className="sidebar-icon">⛪</span>
                 <span className="sidebar-label">Services</span>
               </div>
-              <div className={`sidebar-item ${view === 'pictures' ? 'active' : ''}`} onClick={() => setView('pictures')}>
+              <div className={`sidebar-item ${view === 'pictures' ? 'active' : ''}`} onClick={() => { setView('pictures'); setMobileMenuOpen(false); }}>
                 <span className="sidebar-icon">🖼️</span>
                 <span className="sidebar-label">Pictures</span>
               </div>
-              <div className={`sidebar-item ${view === 'videos' ? 'active' : ''}`} onClick={() => setView('videos')}>
+              <div className={`sidebar-item ${view === 'videos' ? 'active' : ''}`} onClick={() => { setView('videos'); setMobileMenuOpen(false); }}>
                 <span className="sidebar-icon">🎥</span>
                 <span className="sidebar-label">Videos</span>
               </div>
-              <div className={`sidebar-item ${view === 'calendars' ? 'active' : ''}`} onClick={() => setView('calendars')}>
+              <div className={`sidebar-item ${view === 'calendars' ? 'active' : ''}`} onClick={() => { setView('calendars'); setMobileMenuOpen(false); }}>
                 <span className="sidebar-icon">📆</span>
                 <span className="sidebar-label">Calendars</span>
               </div>
-              <div className={`sidebar-item ${view === 'quiz' ? 'active' : ''}`} onClick={() => setView('quiz')}>
+              <div className={`sidebar-item ${view === 'quiz' ? 'active' : ''}`} onClick={() => { setView('quiz'); setMobileMenuOpen(false); }}>
                 <span className="sidebar-icon">🧠</span>
                 <span className="sidebar-label">Quiz</span>
               </div>
