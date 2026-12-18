@@ -1248,27 +1248,27 @@ export default function App() {
             </div>
             {showBookList && (
               <nav className="sidebar-nav books-nav">
-                <div className={`sidebar-item ${selectedBook === 'bible' ? 'active' : ''}`} onClick={() => { setSelectedBook('bible'); setView('bible'); }}>
+                <div className={`sidebar-item ${selectedBook === 'bible' ? 'active' : ''}`} onClick={() => { setSelectedBook('bible'); setView('bible'); setShowBooksSidebar(false); }}>
                   <span className="sidebar-icon">📖</span>
                   <span className="sidebar-label">Holy Bible</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'guideline' ? 'active' : ''}`} onClick={() => { setSelectedBook('guideline'); setView('guideline'); }}>
+                <div className={`sidebar-item ${selectedBook === 'guideline' ? 'active' : ''}`} onClick={() => { setSelectedBook('guideline'); setView('guideline'); setShowBooksSidebar(false); }}>
                   <span className="sidebar-icon">📖</span>
                   <span className="sidebar-label">The Guideline</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'endtimes' ? 'active' : ''}`} onClick={() => { setSelectedBook('endtimes'); setView('endtimes'); }}>
+                <div className={`sidebar-item ${selectedBook === 'endtimes' ? 'active' : ''}`} onClick={() => { setSelectedBook('endtimes'); setView('endtimes'); setShowBooksSidebar(false); }}>
                   <span className="sidebar-icon">⏳</span>
                   <span className="sidebar-label">End Times</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'revelation' ? 'active' : ''}`} onClick={() => { setSelectedBook('revelation'); setView('revelation'); }}>
+                <div className={`sidebar-item ${selectedBook === 'revelation' ? 'active' : ''}`} onClick={() => { setSelectedBook('revelation'); setView('revelation'); setShowBooksSidebar(false); }}>
                   <span className="sidebar-icon">📜</span>
                   <span className="sidebar-label">Revelation</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'notes' ? 'active' : ''}`} onClick={() => { setSelectedBook('notes'); setView('notes'); }}>
+                <div className={`sidebar-item ${selectedBook === 'notes' ? 'active' : ''}`} onClick={() => { setSelectedBook('notes'); setView('notes'); setShowBooksSidebar(false); }}>
                   <span className="sidebar-icon">📝</span>
                   <span className="sidebar-label">Junior Youth</span>
                 </div>
-                <div className={`sidebar-item ${selectedBook === 'kingdomkids' ? 'active' : ''}`} onClick={() => { setSelectedBook('kingdomkids'); setView('kingdomkids'); }}>
+                <div className={`sidebar-item ${selectedBook === 'kingdomkids' ? 'active' : ''}`} onClick={() => { setSelectedBook('kingdomkids'); setView('kingdomkids'); setShowBooksSidebar(false); }}>
                   <span className="sidebar-icon">👑</span>
                   <span className="sidebar-label">Kingdom Kids</span>
                 </div>
