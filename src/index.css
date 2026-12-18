@@ -84,9 +84,11 @@ h1, h2, h3 {
 }
 
 .login-logo-img {
-    height: 60px;
-    width: auto;
+    width: 120px;
+    height: 120px;
     margin-bottom: 25px;
+    object-fit: contain;
+    border-radius: 50%;
     filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3));
 }
 
@@ -908,6 +910,7 @@ input:checked + .slider:before {
     }
 
     .login-logo-img {
+        width: 52px;
         height: 52px;
         margin-bottom: 18px;
     }
@@ -936,6 +939,7 @@ input:checked + .slider:before {
     }
 
     .login-logo-img {
+        width: 44px;
         height: 44px;
         margin-bottom: 14px;
     }
@@ -981,6 +985,7 @@ input:checked + .slider:before {
     }
 
     .login-logo-img {
+        width: 36px;
         height: 36px;
         margin-bottom: 8px;
     }
